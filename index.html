@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d6b6b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>ZENVOR profit desk</title>
+<meta name="claude:search" content="A daily profit and ad-spend tracker for an Amazon.ca seller. Enter units sold, sales and ad spend per product each day, then see total profit, total spending, ACoS against break-even, stock days left and a plain-language list of what to change. Also has a product cost calculator, stock planner, Business Report import and backup. Similar to a seller profit dashboard or ledger.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* layout idea: ledger-style desk, tiles on top, advice, chart, per-product rows; one column on phones */
+:root{
+  --bg:#f3f5f7; --surface:#ffffff; --ink:#13202b; --muted:#5a6a77; --line:#dbe2e8;
+  --accent:#0d6b6b; --accent-ink:#ffffff; --good:#17794a; --warn:#a85f00; --bad:#bb3326;
+  --good-bg:#e4f4ec; --warn-bg:#fcf0dc; --bad-bg:#fbe7e4; --chip:#eaeff3;
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f171e; --surface:#17222b; --ink:#e7eef3; --muted:#9bacb9; --line:#2a3945;
+    --accent:#4cc3c3; --accent-ink:#06201f; --good:#52d38e; --warn:#f0b04e; --bad:#ff8a7c;
+    --good-bg:#133325; --warn-bg:#3a2a0e; --bad-bg:#3d1a16; --chip:#22303b; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f171e; --surface:#17222b; --ink:#e7eef3; --muted:#9bacb9; --line:#2a3945;
+  --accent:#4cc3c3; --accent-ink:#06201f; --good:#52d38e; --warn:#f0b04e; --bad:#ff8a7c;
+  --good-bg:#133325; --warn-bg:#3a2a0e; --bad-bg:#3d1a16; --chip:#22303b; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;-webkit-text-size-adjust:100%}
+.wrap{max-width:1080px;margin:0 auto;padding:16px 16px 80px}
+h1{font-size:20px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:15px;margin:0 0 10px;text-transform:none;letter-spacing:0}
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.sub{color:var(--muted);font-size:13px}
+.sync{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--chip);color:var(--muted)}
+.sync.ok{background:var(--good-bg);color:var(--good)}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:none}
+nav button{flex:0 0 auto}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:9px 14px;border-radius:10px;cursor:pointer;min-height:40px}
+button:hover{border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.danger{color:var(--bad)}
+button.small{padding:5px 10px;min-height:32px;font-size:13px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font-family:var(--mono);font-size:22px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.tile .n{font-size:12px;color:var(--muted);margin-top:2px}
+.tile.big{grid-column:span 2;border-width:2px}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);min-width:0}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 10px;min-height:40px;width:100%;min-width:0}
+input[type=number]{font-family:var(--mono);font-variant-numeric:tabular-nums}
+textarea{min-height:110px;font-family:var(--mono);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.advice{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.advice li{display:flex;gap:10px;padding:10px 12px;border-radius:10px;border-left:5px solid var(--line);background:var(--chip)}
+.advice li.high{background:var(--bad-bg);border-left-color:var(--bad)}
+.advice li.med{background:var(--warn-bg);border-left-color:var(--warn)}
+.advice li.good{background:var(--good-bg);border-left-color:var(--good)}
+.advice b{display:block;font-size:13px}
+.tag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.high .tag{color:var(--bad)} .med .tag{color:var(--warn)} .good .tag{color:var(--good)} .low .tag{color:var(--muted)}
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:130px}
+th{font-size:12px;color:var(--muted);font-weight:600}
+td.num{font-family:var(--mono)}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--chip);color:var(--muted)}
+.pill.good{background:var(--good-bg);color:var(--good)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.prod{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--surface)}
+.prod h3{margin:0 0 8px;font-size:15px}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px}
+.calc div{background:var(--chip);border-radius:9px;padding:8px 10px}
+.calc span{display:block;font-size:11px;color:var(--muted)}
+.calc b{font-family:var(--mono);font-size:15px}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.empty{padding:18px;text-align:center;color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;z-index:9;max-width:90vw}
+svg text{fill:var(--muted);font-family:var(--font);font-size:11px}
+@media(max-width:560px){.tile.big{grid-column:span 1}.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){.toast{animation:in .15s ease-out}@keyframes in{from{opacity:0;transform:translate(-50%,8px)}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>ZENVOR profit desk</h1>
+      <div class="sub">Amazon.ca, all amounts in CA$. Update it once a day.</div>
+    </div>
+    <div class="row">
+      <span id="sync" class="sync">Saved on this device</span>
+    </div>
+  </div>
+  <nav id="nav" aria-label="Sections">
+    <button data-t="overview">Overview</button>
+    <button data-t="add">Add a day</button>
+    <button data-t="products">Products</button>
+    <button data-t="stock">Stock</button>
+    <button data-t="ads">Import ads</button>
+    <button data-t="import">Import sales</button>
+    <button data-t="backup">Backup</button>
+  </nav>
+  <main id="view"></main>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(function(){
+'use strict';
+const LS='zv_profit_v1';
+const $=(s,r)=> (r||document).querySelector(s);
+const el=(t,a,...c)=>{const n=document.createElement(t);if(a)for(const k in a){if(k==='class')n.className=a[k];else if(k==='html')n.innerHTML=a[k];else if(k.startsWith('on'))n.addEventListener(k.slice(2),a[k]);else if(a[k]!==false&&a[k]!=null)n.setAttribute(k,a[k]===true?'':a[k]);}c.flat().forEach(x=>{if(x==null||x===false)return;n.append(x.nodeType?x:document.createTextNode(x));});return n;};
+
+/* ---------- data ---------- */
+function defaults(){
+  return {v:1,updatedAt:0,
+    settings:{targetAcos:20,goal:1000,lead:6,autoStock:true,lastBackup:0},
+    products:[
+      {id:'grinder',name:'Salt and pepper grinder set',asin:'B0GVXRXDXC',match:'pepper,salt,grinder,mill',price:37.99,cost:14.85,fba:7.38,ref:15,stock:88,inbound:0,eta:''},
+      {id:'multitool',name:'17-in-1 hammer multitool',asin:'B0GVVKQQHY',match:'multitool,multi tool,hammer,knife',price:37.89,cost:15.32,fba:7.38,ref:15,stock:13,inbound:0,eta:''},
+      {id:'squeegee',name:'Floor squeegee',asin:'B0GVXZFNX6',match:'squeegee,wiper,raclette',price:30.99,cost:10.75,fba:7.38,ref:15,stock:1,inbound:60,eta:''},
+      {id:'firewood',name:'Firewood rack cover 4 ft',asin:'',match:'firewood,log rack,rack cover',price:38.99,cost:null,fba:9.30,ref:15,stock:0,inbound:30,eta:''},
+      {id:'blanket',name:'Faux fur throw blanket',asin:'',match:'blanket,throw,fur',price:59.99,cost:null,fba:19.26,ref:15,stock:0,inbound:24,eta:''}
+    ],
+    days:{}
+  };
+}
+let S=defaults();
+let memStore=null;
+function lsGet(){try{return localStorage.getItem(LS)}catch(e){return memStore}}
+function lsSet(v){try{localStorage.setItem(LS,v)}catch(e){memStore=v}}
+function loadLocal(){const raw=lsGet();if(!raw)return;try{const o=JSON.parse(raw);if(o&&o.products&&o.days){o.settings=Object.assign(defaults().settings,o.settings||{});S=o;}}catch(e){}}
+const KNOWN={grinder:14.85,multitool:15.32,squeegee:10.75};
+function fillCosts(){let ch=false;S.products.forEach(p=>{if(p.cost==null&&KNOWN[p.id]!=null){p.cost=KNOWN[p.id];ch=true;}});return ch;}
+loadLocal();fillCosts();
+
+/* ---------- cloud (optional) ---------- */
+let cloud=null, dirtyCfg=false; const dirtyMonths=new Set(); let chain=Promise.resolve();
+function setSync(t,ok){const s=$('#sync');if(!s)return;s.textContent=t;s.classList.toggle('ok',!!ok);}
+function monthOf(d){return d.slice(0,7)}
+function monthDoc(m){const days={};Object.keys(S.days).forEach(d=>{if(monthOf(d)===m)days[d]=S.days[d]});return {days};}
+function pushCloud(){
+  if(!cloud)return;
+  const cfg=dirtyCfg, months=[...dirtyMonths]; dirtyCfg=false; dirtyMonths.clear();
+  chain=chain.then(async()=>{
+    try{
+      if(cfg)await cloud.doc('cfg').set({products:S.products,settings:S.settings,updatedAt:S.updatedAt});
+      for(const m of months)await cloud.doc('m-'+m).set(monthDoc(m));
+      setSync('Saved to your account',true);
+    }catch(e){setSync('Saved on this device only');}
+  });
+}
+let saveT=null;
+function save(opts){
+  opts=opts||{};
+  S.updatedAt=Date.now();
+  lsSet(JSON.stringify(S));
+  if(opts.cfg!==false)dirtyCfg=true;
+  (opts.months||[]).forEach(m=>dirtyMonths.add(m));
+  clearTimeout(saveT);saveT=setTimeout(pushCloud,600);
+}
+async function initCloud(){
+  try{
+    if(!window.claude||!claude.use)return;
+    const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);
+    if(!db||!user)return;
+    const uid=await user.id(); if(!uid)return;
+    const col=db.collection('data/users/'+uid);
+    cloud={doc:id=>col.doc(id)};
+    const cfgSnap=await cloud.doc('cfg').get();
+    const all=await col.get();
+    if(cfgSnap.exists){
+      const c=cfgSnap.data();
+      if((c.updatedAt||0)>(S.updatedAt||0)){
+        const days={};
+        all.docs.forEach(d=>{if(d.id.startsWith('m-')){const dd=d.data().days||{};Object.assign(days,dd);}});
+        S.products=c.products||S.products;S.settings=Object.assign(defaults().settings,c.settings||{});S.days=days;S.updatedAt=c.updatedAt;if(fillCosts()){dirtyCfg=true;pushCloud();}
+        lsSet(JSON.stringify(S));render();setSync('Synced with your account',true);
+      }else{
+        // this device is newer: push everything once
+        dirtyCfg=true;Object.keys(S.days).forEach(d=>dirtyMonths.add(monthOf(d)));pushCloud();
+      }
+    }else if(!cfgSnap.metadata.fromCache){
+      if(Object.keys(S.days).length||S.updatedAt){dirtyCfg=true;Object.keys(S.days).forEach(d=>dirtyMonths.add(monthOf(d)));pushCloud();}
+      else setSync('Account storage ready',true);
+    }
+  }catch(e){cloud=null;}
+}
+
+/* ---------- helpers ---------- */
+const n0=v=>(v==null||v===''||isNaN(v))?0:Number(v);
+const num=v=>{if(v===''||v==null)return null;const x=parseFloat(String(v).replace(/,/g,''));return isNaN(x)?null:x;};
+const money=v=>{if(v==null||isNaN(v))return '–';const s=Math.abs(v).toLocaleString('en-CA',{minimumFractionDigits:2,maximumFractionDigits:2});return (v<0?'-':'')+'$'+s;};
+const pct=v=>(v==null||!isFinite(v))?'–':(v*100).toFixed(1)+'%';
+const pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>ds(new Date());
+const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d);};
+const addDays=(s,n)=>{const d=parseD(s);d.setDate(d.getDate()+n);return ds(d);};
+const prettyD=s=>parseD(s).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'});
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,2600);}
+const prod=id=>S.products.find(p=>p.id===id);
+
+const FALLBACK={grinder:'pepper,salt and,grinder,mill',multitool:'multitool,multi tool,hammer',squeegee:'squeegee,wiper',firewood:'firewood,log rack,rack cover',blanket:'blanket,throw'};
+function matchProd(text,asin){
+  asin=(asin||'').trim().toUpperCase();
+  if(asin){const a=S.products.find(p=>p.asin&&p.asin.toUpperCase()===asin);if(a)return a;}
+  const t=(text||'').toLowerCase();
+  return S.products.find(p=>((p.match||'')+','+(FALLBACK[p.id]||'')).split(',').map(x=>x.trim().toLowerCase()).filter(Boolean).some(w=>t.includes(w)))||null;
+}
+/* ---------- maths ---------- */
+function unitFees(p,price){price=price==null?p.price:price;return n0(p.fba)+n0(p.ref)/100*price;}
+function unitProfit(p,price){price=price==null?p.price:price;return price-unitFees(p,price)-n0(p.cost);}
+function beAcos(p,price){price=price==null?p.price:price;return price>0?unitProfit(p,price)/price:null;}
+function beePrice(p){const r=n0(p.ref)/100;return r<1?(n0(p.fba)+n0(p.cost))/(1-r):null;}
+function rangeDates(range){
+  const t=today();
+  if(range==='today')return [t];
+  if(range==='month'){const a=t.slice(0,8)+'01';return span(a,t);}
+  if(range==='all'){const ks=Object.keys(S.days).sort();return ks.length?span(ks[0],t):[t];}
+  const n=Number(range)||7;return span(addDays(t,-(n-1)),t);
+}
+function span(a,b){const o=[];let c=a;let g=0;while(c<=b&&g++<2000){o.push(c);c=addDays(c,1);}return o;}
+function agg(pid,dates){
+  const p=prod(pid);const r={units:0,sales:0,adSpend:0,adSales:0,adClicks:0,adOrders:0,refunds:0,sessions:0,days:0};
+  dates.forEach(d=>{const e=S.days[d]&&S.days[d][pid];if(!e)return;r.days++;
+    r.units+=n0(e.units);r.sales+=n0(e.sales);r.adSpend+=n0(e.adSpend);r.adSales+=n0(e.adSales);r.adClicks+=n0(e.adClicks);r.adOrders+=n0(e.adOrders);r.refunds+=n0(e.refunds);r.sessions+=n0(e.sessions);});
+  r.fees=n0(p.ref)/100*r.sales+n0(p.fba)*r.units;
+  r.cogs=n0(p.cost)*r.units;
+  r.beforeAds=r.sales-r.fees-r.cogs-r.refunds;
+  r.profit=r.beforeAds-r.adSpend;
+  r.acos=r.adSales>0?r.adSpend/r.adSales:null;
+  r.tacos=r.sales>0?r.adSpend/r.sales:null;
+  return r;
+}
+function otherCosts(dates){return dates.reduce((s,d)=>s+n0(S.days[d]&&S.days[d]._&&S.days[d]._.other),0);}
+function totals(dates){
+  const t={units:0,sales:0,adSpend:0,adSales:0,fees:0,cogs:0,refunds:0,profit:0,other:otherCosts(dates),sessions:0};
+  S.products.forEach(p=>{const a=agg(p.id,dates);['units','sales','adSpend','adSales','fees','cogs','refunds','profit','sessions'].forEach(k=>t[k]+=a[k]);});
+  t.profit-=t.other;
+  t.acos=t.adSales>0?t.adSpend/t.adSales:null;t.tacos=t.sales>0?t.adSpend/t.sales:null;
+  t.spend=t.adSpend+t.fees+t.cogs+t.refunds+t.other;
+  return t;
+}
+function dailyRate(pid){
+  const t=today();const dates=span(addDays(t,-13),t);
+  const first=dates.find(d=>S.days[d]&&S.days[d][pid]);
+  if(!first)return 0;
+  const used=span(first,t).length;
+  return agg(pid,dates).units/Math.max(1,Math.min(14,used));
+}
+
+/* ---------- advice ---------- */
+function buildAdvice(range){
+  const out=[];const add=(sev,title,text)=>out.push({sev,title,text});
+  const last7=rangeDates('7'), t=today();
+  const anyData=Object.keys(S.days).length>0;
+  if(!anyData)add('med','Start by adding a day','Open "Add a day" and type yesterday’s units, sales and ad spend for each product. The advice appears after the first entry.');
+  const lastDay=Object.keys(S.days).sort().pop();
+  if(anyData&&lastDay<addDays(t,-2))add('low','Data is out of date','Your last entry is '+prettyD(lastDay)+'. Add the missing days so the profit and advice are correct.');
+  const miss=S.products.filter(p=>p.cost==null).map(p=>p.name);
+  if(miss.length)add('med','Add the product cost for '+miss.length+' product'+(miss.length>1?'s':''),'Profit is shown too high until you enter what one unit costs you: '+miss.join(', ')+'. Go to Products.');
+  S.products.forEach(p=>{
+    const a=agg(p.id,last7), name=p.name;
+    const be=beAcos(p), up=unitProfit(p);
+    if(up<=0)add('high',name+': loses money on every sale','At CA$'+p.price.toFixed(2)+' you keep '+money(up)+' per unit before ads. The lowest price that breaks even is about '+money(beePrice(p))+'. Raise the price or lower the cost.');
+    if(p.stock<=0){
+      if(a.adSpend>0)add('high',name+': out of stock but ads are running','You spent '+money(a.adSpend)+' on ads in the last 7 days. Pause the ads until stock is checked in.');
+      else if(p.inbound>0)add('low',name+': waiting for stock','{n} units are on the way. Do not start ads until they are checked in at Amazon.'.replace('{n}',p.inbound));
+      else add('high',name+': out of stock','Order more now. Each week out of stock lowers your ranking.');
+    }else{
+      const rate=dailyRate(p.id);
+      if(rate>0){
+        const days=p.stock/rate;
+        const need=S.settings.lead*7+21;
+        if(days<7)add('high',name+': about '+Math.max(1,Math.round(days))+' days of stock left','You sell about '+rate.toFixed(1)+' a day. Reorder now. To stretch what is left, you can raise the price a little or lower ad budget.');
+        else if(days<need&&!(p.inbound>0))add('med',name+': reorder soon','About '+Math.round(days)+' days of stock left. Supply takes about '+S.settings.lead+' weeks plus a 3 week safety buffer, so order within days.');
+      }
+    }
+    if(p.stock>0||a.adSpend>0){
+      if(a.adSpend>0&&a.adSales===0&&(a.adSpend>=Math.max(5,p.price*0.25)||a.adClicks>=15))add('high',name+': ads spent '+money(a.adSpend)+(a.adClicks?' ('+a.adClicks+' clicks)':'')+' with no sales','Open the search term report. Pause keywords with clicks and no orders, and lower the bids of the rest by 20%.');
+      else if(a.acos!=null&&be!=null&&be>0){
+        if(a.acos>be)add('high',name+': ACoS '+pct(a.acos)+' is above break-even '+pct(be),'Each ad sale loses money. Lower bids by 15–20%, pause keywords with no orders, and check the listing price and images.');
+        else if(a.acos>be*0.8)add('med',name+': ACoS '+pct(a.acos)+' is close to break-even '+pct(be),'Trim the weakest keywords and lower bids by about 10%.');
+        else if(a.acos<=Math.min(be*0.6,S.settings.targetAcos/100)&&a.adSales>0&&p.stock>0)add('good',name+': ads are working (ACoS '+pct(a.acos)+')','You can raise the daily ad budget by about 20% if you have enough stock.');
+      }
+      if(a.tacos!=null&&a.tacos>0.25)add('med',name+': ads take '+pct(a.tacos)+' of all sales','Over 25% is a lot. Improve organic sales with reviews, price and images.');
+    }
+    if(p.stock>0&&a.adSpend===0&&up>0&&a.days>0&&a.units<7)add('low',name+': no ad spend','It has stock and a profit. A small exact-match campaign could add sales.');
+    if(a.sessions>=50){const cr=a.units/a.sessions;if(cr<0.05)add('med',name+': only '+pct(cr)+' of visitors buy','Under 5% means shoppers look and leave. Check the price, main image, reviews and the first two bullet points.');}
+  });
+  const tt=totals(last7);
+  if(anyData&&tt.profit<0)add('high','You are losing money overall','The last 7 days show '+money(tt.profit)+' after all costs. Fix the red items first.');
+  const order={high:0,med:1,low:2,good:3};
+  out.sort((x,y)=>order[x.sev]-order[y.sev]);
+  return out;
+}
+
+/* ---------- chart ---------- */
+function chartSVG(dates,vals){
+  const W=640,H=190,pl=44,pr=8,pt=12,pb=26;
+  const max=Math.max(0,...vals),min=Math.min(0,...vals);
+  const rng=(max-min)||1;
+  const y=v=>pt+(max-v)/rng*(H-pt-pb);
+  const bw=(W-pl-pr)/vals.length;
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Daily profit bars">';
+  [max,0,min].filter((v,i,a)=>a.indexOf(v)===i).forEach(v=>{s+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="currentColor" stroke-opacity="'+(v===0?.5:.12)+'"/><text x="'+(pl-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+Math.round(v)+'</text>';});
+  vals.forEach((v,i)=>{const x=pl+i*bw+bw*.15,w=bw*.7,y0=y(0),y1=y(v);s+='<rect x="'+x.toFixed(1)+'" y="'+Math.min(y0,y1).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+Math.max(1,Math.abs(y1-y0)).toFixed(1)+'" rx="2" fill="'+(v>=0?'var(--good)':'var(--bad)')+'"/>';});
+  const lab=(i,anchor)=>'<text x="'+(pl+i*bw+bw/2)+'" y="'+(H-8)+'" text-anchor="'+anchor+'">'+dates[i].slice(5)+'</text>';
+  s+=lab(0,'start')+(dates.length>1?lab(dates.length-1,'end'):'')+'</svg>';
+  return s;
+}
+
+/* ---------- views ---------- */
+let tab=(location.hash||'#overview').slice(1); if(!['overview','add','products','stock','ads','import','backup'].includes(tab))tab='overview';
+let range='7'; let addDate=today();
+function render(){
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  const v=$('#view');v.textContent='';
+  ({overview:vOverview,add:vAdd,products:vProducts,stock:vStock,ads:vAds,import:vImport,backup:vBackup}[tab])(v);
+}
+document.querySelectorAll('#nav button').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.t;try{history.replaceState(null,'','#'+tab)}catch(e){}render();window.scrollTo(0,0);}));
+
+function vOverview(v){
+  const dates=rangeDates(range);
+  const t=totals(dates);
+  const sel=el('select',{id:'range','aria-label':'Date range',onchange:e=>{range=e.target.value;render();}},
+    [['today','Today'],['7','Last 7 days'],['14','Last 14 days'],['30','Last 30 days'],['month','This month'],['all','All time']].map(([k,l])=>el('option',{value:k,selected:k===range},l)));
+  v.append(el('div',{class:'row',style:'margin-bottom:10px'},el('label',{class:'f grow',for:'range'},'Show',sel)));
+  const go=k=>()=>{tab=k;try{history.replaceState(null,'','#'+k)}catch(e){}render();window.scrollTo(0,0);};
+  v.append(el('div',{class:'row',style:'margin-bottom:10px'},el('button',{onclick:go('ads')},'Import ads CSV'),el('button',{onclick:go('import')},'Import sales report'),el('button',{onclick:go('add')},'Add a day')));
+  if(t.adSpend===0&&t.sales>0)v.append(el('div',{class:'card'},el('b',null,'No ad spend in this range. '),'Profit shows too high until you add it. Use Import ads CSV.'));
+  const tile=(k,val,note,cls,big)=>el('div',{class:'tile'+(big?' big':'')},el('div',{class:'k'},k),el('div',{class:'v '+(cls||'')},val),note?el('div',{class:'n'},note):null);
+  v.append(el('div',{class:'tiles'},
+    tile('Total profit (after everything)',money(t.profit),dates.length+' day'+(dates.length>1?'s':'')+(t.other?', includes '+money(t.other)+' other costs':''),t.profit>=0?'pos':'neg',true),
+    tile('Total spending',money(t.spend),'ads '+money(t.adSpend)+' + Amazon fees '+money(t.fees)+' + product cost '+money(t.cogs)+(t.refunds?' + refunds '+money(t.refunds):''),'',true),
+    tile('Sales',money(t.sales),t.units+' units'),
+    tile('Ad spend',money(t.adSpend),'ACoS '+pct(t.acos)),
+    tile('Ads / total sales',pct(t.tacos),'TACoS'),
+    tile('Profit per unit',t.units?money(t.profit/t.units):'–','after ads')
+  ));
+  // goal
+  const md=rangeDates('month');const mt=totals(md);const dayN=md.length;const dim=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate();
+  const proj=dayN?mt.profit/dayN*dim:0;
+  const goal=n0(S.settings.goal);
+  if(goal>0){
+    const w=Math.max(0,Math.min(100,mt.profit/goal*100));
+    v.append(el('div',{class:'card'},el('h2',null,'Monthly profit goal'),
+      el('div',{class:'row'},el('div',{class:'grow'},el('b',{class:'num'},money(mt.profit)),' of '+money(goal)+' this month'),el('span',{class:'sub'},'At this pace: '+money(proj))),
+      el('div',{style:'height:10px;border-radius:99px;background:var(--chip);margin-top:8px;overflow:hidden'},el('div',{style:'height:100%;width:'+w+'%;background:var(--accent)'}))));
+  }
+  // advice
+  const adv=buildAdvice(range);
+  const ul=el('ul',{class:'advice'});
+  if(!adv.length)ul.append(el('li',{class:'good'},el('span',{class:'tag'},'OK'),el('div',null,el('b',null,'Nothing urgent'),'Keep adding your numbers every day.')));
+  adv.slice(0,12).forEach(a=>ul.append(el('li',{class:a.sev},el('span',{class:'tag'},{high:'Fix now',med:'Soon',low:'Note',good:'Good'}[a.sev]),el('div',null,el('b',null,a.title),a.text))));
+  v.append(el('div',{class:'card'},el('h2',null,'What to change'),ul,el('p',{class:'hint'},'Advice uses the last 7 days and your current stock.')));
+  // chart
+  const cd=dates.length>45?dates.slice(-45):dates;
+  const vals=cd.map(d=>totals([d]).profit);
+  if(Object.keys(S.days).length)v.append(el('div',{class:'card'},el('h2',null,'Profit each day'),el('div',{html:chartSVG(cd,vals)})));
+  // table
+  const tb=el('table',null,el('thead',null,el('tr',null,['Product','Units','Sales','Ad spend','ACoS','Break-even','Profit','Per unit','Stock days'].map(h=>el('th',null,h)))),el('tbody'));
+  S.products.forEach(p=>{
+    const a=agg(p.id,dates),be=beAcos(p),rate=dailyRate(p.id);
+    const sd=p.stock>0?(rate>0?Math.round(p.stock/rate):'∞'):0;
+    const acosPill=a.acos==null?'–':el('span',{class:'pill '+(be!=null&&a.acos>be?'bad':(be!=null&&a.acos>be*.8?'warn':'good'))},pct(a.acos));
+    tb.tBodies[0].append(el('tr',null,el('td',null,p.name,p.cost==null?el('div',{class:'sub'},'cost missing'):null),
+      el('td',{class:'num'},a.units),el('td',{class:'num'},money(a.sales)),el('td',{class:'num'},money(a.adSpend)),el('td',null,acosPill),
+      el('td',{class:'num'},pct(be)),el('td',{class:'num '+(a.profit>=0?'pos':'neg')},money(a.profit)),el('td',{class:'num'},a.units?money(a.profit/a.units):'–'),
+      el('td',{class:'num'},p.stock<=0?el('span',{class:'pill bad'},'out'):(sd<7?el('span',{class:'pill warn'},sd+'d'):sd+(typeof sd==='number'?'d':'')))));
+  });
+  v.append(el('div',{class:'card'},el('h2',null,'By product'),el('div',{class:'tblwrap'},tb),el('p',{class:'hint'},'Break-even is the highest ACoS you can afford. Profit includes ad spend. Refunds are subtracted as typed.')));
+}
+
+function vAdd(v){
+  const d=addDate;
+  const day=S.days[d]||{};
+  v.append(el('div',{class:'card'},
+    el('div',{class:'row'},
+      el('button',{class:'small',onclick:()=>{addDate=addDays(addDate,-1);render();}},'‹ Prev'),
+      el('label',{class:'f grow',for:'dt'},'Date',el('input',{id:'dt',type:'date',value:d,max:today(),onchange:e=>{if(e.target.value){addDate=e.target.value;render();}}})),
+      el('button',{class:'small',onclick:()=>{if(addDate<today()){addDate=addDays(addDate,1);render();}}},'Next ›')),
+    el('p',{class:'hint'},'Seller Central, Business Reports gives units and sales. Advertising, Campaign Manager gives ad spend and ad sales. Leave blank what you do not know.')));
+  const fields={};
+  S.products.forEach(p=>{
+    const e=day[p.id]||{};
+    const mk=(key,label,ph)=>el('label',{class:'f',for:'f-'+p.id+'-'+key},label,el('input',{id:'f-'+p.id+'-'+key,type:'number',inputmode:'decimal',step:'any',min:'0',value:e[key]!=null?e[key]:'',placeholder:ph||''}));
+    const row={units:mk('units','Units sold'),sales:mk('sales','Sales CA$','auto'),adSpend:mk('adSpend','Ad spend CA$'),adSales:mk('adSales','Ad sales CA$'),refunds:mk('refunds','Refunds CA$'),sessions:mk('sessions','Visits (optional)')};
+    fields[p.id]=row;
+    v.append(el('div',{class:'prod'},el('h3',null,p.name),el('div',{class:'grid'},Object.values(row))));
+  });
+  const o=day._||{};
+  const other=el('input',{id:'other',type:'number',inputmode:'decimal',step:'any',min:'0',value:o.other!=null?o.other:''});
+  const note=el('input',{id:'note',type:'text',value:o.note||'',placeholder:'For example: price change, new campaign'});
+  v.append(el('div',{class:'prod'},el('h3',null,'Other costs and notes'),el('div',{class:'grid'},
+    el('label',{class:'f',for:'other'},'Other costs CA$ (storage, shipping in, Vine, samples)',other),el('label',{class:'f',for:'note'},'Note',note))));
+  v.append(el('div',{class:'row'},el('button',{class:'pri',onclick:()=>{
+    const old=S.days[d]||{};const nd={};let changed=0;
+    S.products.forEach(p=>{
+      const g=k=>num($('input',fields[p.id][k]).value);
+      const e={units:g('units'),sales:g('sales'),adSpend:g('adSpend'),adSales:g('adSales'),refunds:g('refunds'),sessions:g('sessions')};
+      if(old[p.id]){if(old[p.id].adClicks!=null)e.adClicks=old[p.id].adClicks;if(old[p.id].adOrders!=null)e.adOrders=old[p.id].adOrders;}
+      if(e.units!=null&&e.sales==null)e.sales=Math.round(e.units*p.price*100)/100;
+      const any=Object.values(e).some(x=>x!=null);
+      const prevUnits=old[p.id]?n0(old[p.id].units):0;
+      if(any){nd[p.id]=e;changed++;}
+      if(S.settings.autoStock){const delta=n0(e.units)-prevUnits;if(delta!==0)p.stock=Math.max(0,n0(p.stock)-delta);}
+    });
+    const oc=num(other.value),nt=note.value.trim();
+    if(oc!=null||nt)nd._={other:oc,note:nt};
+    if(Object.keys(nd).length)S.days[d]=nd;else delete S.days[d];
+    save({months:[monthOf(d)]});
+    toast('Saved '+prettyD(d)+(S.settings.autoStock?'. Stock updated.':''));
+    tab='overview';try{history.replaceState(null,'','#overview')}catch(e){}render();
+  }},'Save this day'),
+  el('label',{class:'row sub',style:'gap:6px'},el('input',{type:'checkbox',style:'width:auto;min-height:0',checked:S.settings.autoStock,onchange:e=>{S.settings.autoStock=e.target.checked;save();}}),'Subtract sold units from stock')));
+}
+
+function vProducts(v){
+  v.append(el('div',{class:'card'},el('h2',null,'Targets'),el('div',{class:'grid'},
+    el('label',{class:'f',for:'goal'},'Monthly profit goal CA$',el('input',{id:'goal',type:'number',inputmode:'decimal',value:S.settings.goal,onchange:e=>{S.settings.goal=n0(e.target.value);save();}})),
+    el('label',{class:'f',for:'tacos'},'Target ACoS %',el('input',{id:'tacos',type:'number',inputmode:'decimal',value:S.settings.targetAcos,onchange:e=>{S.settings.targetAcos=n0(e.target.value);save();}})),
+    el('label',{class:'f',for:'lead'},'Weeks to get new stock in',el('input',{id:'lead',type:'number',inputmode:'decimal',value:S.settings.lead,onchange:e=>{S.settings.lead=n0(e.target.value);save();}})))));
+  S.products.forEach(p=>{
+    const calc=el('div',{class:'calc'});
+    const wi=el('input',{type:'number',inputmode:'decimal',step:'any',value:p.price,'aria-label':'What-if price'});
+    const draw=()=>{
+      const wp=num(wi.value)||p.price;
+      calc.textContent='';
+      const cell=(k,val,cls)=>calc.append(el('div',null,el('span',null,k),el('b',{class:cls||''},val)));
+      cell('Amazon fees per unit',money(unitFees(p)));
+      cell('Profit per unit before ads',p.cost==null?'add cost':money(unitProfit(p)),unitProfit(p)>=0?'pos':'neg');
+      cell('Margin',p.cost==null?'–':pct(unitProfit(p)/p.price));
+      cell('Break-even ACoS',p.cost==null?'–':pct(beAcos(p)));
+      cell('Break-even price',p.cost==null?'–':money(beePrice(p)));
+      cell('At price '+money(wp)+': profit',money(unitProfit(p,wp)),unitProfit(p,wp)>=0?'pos':'neg');
+      cell('At price '+money(wp)+': break-even ACoS',pct(beAcos(p,wp)));
+    };
+    wi.addEventListener('input',draw);
+    const F=(key,label,type,step)=>el('label',{class:'f',for:'p-'+p.id+'-'+key},label,el('input',{id:'p-'+p.id+'-'+key,type:type||'number',inputmode:type==='text'?null:'decimal',step:step||'any',value:p[key]==null?'':p[key],onchange:e=>{p[key]=type==='text'?e.target.value.trim():num(e.target.value);if(key==='ref'&&p.ref==null)p.ref=15;save();draw();}}));
+    const del=el('button',{class:'small danger',onclick:e=>{const b=e.target;if(b.dataset.arm){S.products=S.products.filter(x=>x.id!==p.id);save();render();}else{b.dataset.arm='1';b.textContent='Tap again to delete';setTimeout(()=>{b.dataset.arm='';b.textContent='Delete product';},3000);}}},'Delete product');
+    v.append(el('div',{class:'prod'},el('h3',null,p.name),
+      el('div',{class:'grid'},F('name','Name','text'),F('asin','ASIN','text'),F('match','Title word (for report import)','text'),F('price','Price CA$'),F('cost','Product cost CA$ per unit'),F('fba','FBA fee CA$'),F('ref','Amazon cut %')),
+      calc,
+      el('div',{class:'row',style:'margin-top:10px'},el('label',{class:'f grow',for:'wi-'+p.id},'What if the price were',el('input',{id:'wi-'+p.id,type:'number',inputmode:'decimal',step:'any',value:p.price,oninput:e=>{wi.value=e.target.value;draw();}})),del)));
+    draw();
+  });
+  v.append(el('button',{class:'pri',onclick:()=>{S.products.push({id:'p'+Date.now().toString(36),name:'New product',asin:'',match:'',price:0,cost:null,fba:0,ref:15,stock:0,inbound:0,eta:''});save();render();}},'Add a product'));
+  v.append(el('p',{class:'hint'},'Take the fee numbers from Manage All Inventory: Total fees, and Fulfilment by Amazon fees. "Amazon cut" is usually 15%.'));
+}
+
+function vStock(v){
+  const tb=el('table',null,el('thead',null,el('tr',null,['Product','In stock','Arriving','Sells / day','Days left','Suggested order','',''].map(h=>el('th',null,h)))),el('tbody'));
+  S.products.forEach(p=>{
+    const rate=dailyRate(p.id);const left=p.stock>0&&rate>0?p.stock/rate:null;
+    const want=Math.ceil(rate*(S.settings.lead*7+30)-n0(p.stock)-n0(p.inbound));
+    const inp=(key)=>el('input',{type:'number',inputmode:'numeric',min:'0',style:'width:84px',value:p[key],'aria-label':p.name+' '+key,onchange:e=>{p[key]=n0(e.target.value);save();render();}});
+    tb.tBodies[0].append(el('tr',null,el('td',null,p.name),el('td',null,inp('stock')),el('td',null,inp('inbound')),el('td',{class:'num'},rate?rate.toFixed(1):'–'),
+      el('td',null,p.stock<=0?el('span',{class:'pill bad'},'out'):left==null?'–':el('span',{class:'pill '+(left<7?'bad':left<S.settings.lead*7+21?'warn':'good')},Math.round(left)+' d')),
+      el('td',{class:'num'},rate>0?Math.max(0,want):'–'),
+      el('td',null,p.inbound>0?el('button',{class:'small',onclick:()=>{p.stock=n0(p.stock)+n0(p.inbound);p.inbound=0;save();toast('Added to stock');render();}},'Arrived'):''),el('td')));
+  });
+  v.append(el('div',{class:'card'},el('h2',null,'Stock planner'),el('div',{class:'tblwrap'},tb),
+    el('p',{class:'hint'},'Suggested order covers the '+S.settings.lead+' weeks it takes to get stock in, plus 30 days. It uses your last 14 days of sales, so it improves as you add days. Press Arrived when Amazon checks the units in.')));
+}
+
+/* CSV */
+function parseCSV(text){
+  const rows=[];let row=[],f='',q=false;text=text.replace(/^﻿/,'');
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f='';}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))rows.push(row);row=[];}
+    else f+=c;}
+  if(f!==''||row.length){row.push(f);if(row.some(x=>x!==''))rows.push(row);}
+  return rows;
+}
+function vImport(v){
+  let date=today();let pending=null;
+  const out=el('div');
+  const draw=()=>{
+    out.textContent='';
+    if(!pending)return;
+    const tb=el('table',null,el('thead',null,el('tr',null,['Report row','Matched product','Units','Sales','Visits'].map(h=>el('th',null,h)))),el('tbody'));
+    pending.forEach(r=>tb.tBodies[0].append(el('tr',null,el('td',null,r.title.slice(0,60)),el('td',null,r.p?r.p.name:el('span',{class:'pill warn'},'no match')),el('td',{class:'num'},r.units),el('td',{class:'num'},money(r.sales)),el('td',{class:'num'},r.sessions==null?'–':r.sessions))));
+    const hits=pending.filter(r=>r.p);
+    out.append(el('div',{class:'card'},el('h2',null,'Preview for '+prettyD(date)),el('div',{class:'tblwrap'},tb),
+      el('div',{class:'row',style:'margin-top:10px'},el('button',{class:'pri',disabled:!hits.length,onclick:()=>{
+        const day=S.days[date]||{};
+        hits.forEach(r=>{const e=Object.assign({},day[r.p.id]);e.units=r.units;e.sales=r.sales;if(r.sessions!=null)e.sessions=r.sessions;day[r.p.id]=e;});
+        S.days[date]=day;save({months:[monthOf(date)]});toast('Imported '+hits.length+' product'+(hits.length>1?'s':'')+' for '+prettyD(date));pending=null;draw();
+      }},'Apply to '+prettyD(date)),el('span',{class:'sub'},'Units, sales and visits are replaced for that day. Ad numbers stay.'))));
+  };
+  const file=el('input',{id:'bf',type:'file',accept:'.csv,text/csv',onchange:async e=>{
+    const f=e.target.files[0];if(!f)return;
+    const rows=parseCSV(await f.text());
+    if(rows.length<2){toast('That file looks empty.');return;}
+    const hdr=rows[0].map(h=>h.trim().toLowerCase());
+    const ix=(...names)=>{for(const n of names){const i=hdr.findIndex(h=>h===n);if(i>=0)return i;}return -1;};
+    const iA=hdr.findIndex(h=>h.includes('asin')&&h.includes('child'))>=0?hdr.findIndex(h=>h.includes('asin')&&h.includes('child')):hdr.findIndex(h=>h.includes('asin'));
+    const iT=ix('title'), iU=ix('units ordered'), iS=ix('ordered product sales');
+    let iV=ix('sessions - total','sessions – total','sessions');if(iV<0)iV=hdr.findIndex(h=>h.startsWith('sessions'));
+    if(iU<0||iS<0){toast('This is not a Business Report. Use "Detail Page Sales and Traffic by Child Item".');return;}
+    pending=rows.slice(1).map(r=>{
+      const asin=(iA>=0?r[iA]:'').trim().toUpperCase(),title=iT>=0?r[iT]:'';
+      const p=matchProd(title,asin);
+      return {p,title:title||asin,units:n0(num((r[iU]||'').replace(/[^0-9.\-]/g,''))),sales:n0(num((r[iS]||'').replace(/[^0-9.\-]/g,''))),sessions:iV>=0?num((r[iV]||'').replace(/[^0-9.\-]/g,'')):null};
+    }).filter(r=>r.units>0||r.sales>0);
+    if(!pending.length)toast('No rows with sales were found.');
+    draw();
+  }});
+  v.append(el('div',{class:'card'},el('h2',null,'Import a Business Report'),
+    el('p',{class:'hint',style:'margin-top:0'},'Seller Central, Reports, Business Reports, "Detail Page Sales and Traffic by Child Item". Pick one single day, download it as CSV, then choose the same day here.'),
+    el('div',{class:'grid'},el('label',{class:'f',for:'idate'},'Day the report is for',el('input',{id:'idate',type:'date',value:date,max:today(),onchange:e=>{if(e.target.value){date=e.target.value;draw();}}})),el('label',{class:'f',for:'bf'},'CSV file',file))));
+  v.append(out);
+  v.append(el('p',{class:'hint'},'Products are matched by ASIN first, then by the title word on the Products tab. Ad spend is not in this report, so type it on Add a day.'));
+}
+
+function splitMoney(total,n){const c=Math.round(total*100),b=Math.floor(c/n),r=c-b*n;return Array.from({length:n},(_,i)=>(b+(i===n-1?r:0))/100);}
+function splitInt(total,n){const t=Math.round(total),b=Math.floor(t/n),r=t-b*n;return Array.from({length:n},(_,i)=>b+(i<r?1:0));}
+function vAds(v){
+  let rowsP=null,hasDate=false,fb='',mode='replace',from=addDays(today(),-1),to=from,fname='';
+  const out=el('div');
+  const r2=x=>Math.round(x*100)/100;
+  const groups=()=>{
+    const g=new Map();
+    rowsP.forEach(r=>{const pid=r.p?r.p.id:(fb||'_none');if(!g.has(pid))g.set(pid,{pid,n:0,spend:0,sales:0,orders:0,clicks:0,rows:[]});const x=g.get(pid);x.n++;x.spend+=r.spend;x.sales+=r.sales;x.orders+=r.orders;x.clicks+=r.clicks;x.rows.push(r);});
+    return g;
+  };
+  const draw=()=>{
+    out.textContent='';
+    if(!rowsP)return;
+    const g=groups();
+    const tb=el('table',null,el('thead',null,el('tr',null,['Goes to','Rows','Ad spend','Ad sales','Orders','Clicks'].map(h=>el('th',null,h)))),el('tbody'));
+    let tot=0;
+    [...g.values()].forEach(x=>{
+      const p=prod(x.pid);if(p)tot+=x.spend;
+      tb.tBodies[0].append(el('tr',null,el('td',null,p?p.name:el('span',{class:'pill warn'},'Not matched, skipped')),el('td',{class:'num'},x.n),el('td',{class:'num'},money(x.spend)),el('td',{class:'num'},money(x.sales)),el('td',{class:'num'},x.orders),el('td',{class:'num'},x.clicks)));
+    });
+    const unmatched=rowsP.some(r=>!r.p);
+    const card=el('div',{class:'card'},el('h2',null,'Preview: '+fname),el('div',{class:'tblwrap'},tb),
+      el('p',{class:'hint'},'Ad spend that will be added: '+money(tot)+'.'));
+    if(unmatched)card.append(el('label',{class:'f',for:'fb',style:'margin-top:8px'},'Some rows have no product name or ASIN. Send them to:',
+      el('select',{id:'fb',onchange:e=>{fb=e.target.value;draw();}},el('option',{value:''},'Skip them'),S.products.map(p=>el('option',{value:p.id,selected:p.id===fb},p.name)))));
+    out.append(card);
+    const dcard=el('div',{class:'card'},el('h2',null,'Which days is this?'));
+    if(hasDate)dcard.append(el('p',{style:'margin:0 0 8px'},'The file has a date on every row. Each row goes to its own day.'));
+    else dcard.append(el('p',{class:'hint',style:'margin-top:0'},'This report is one total with no dates. Pick the days it covers. The total is shared evenly across those days. Easiest habit: download yesterday only and pick that same day twice.'),
+      el('div',{class:'grid'},el('label',{class:'f',for:'afrom'},'From',el('input',{id:'afrom',type:'date',value:from,max:today(),onchange:e=>{if(!e.target.value)return;from=e.target.value;if(to<from)to=from;draw();}})),
+        el('label',{class:'f',for:'ato'},'To',el('input',{id:'ato',type:'date',value:to,max:today(),onchange:e=>{if(!e.target.value)return;to=e.target.value;if(to<from)from=to;draw();}}))));
+    dcard.append(el('label',{class:'f',for:'amode',style:'margin-top:10px'},'If those days already have ad numbers',el('select',{id:'amode',onchange:e=>{mode=e.target.value;}},el('option',{value:'replace',selected:mode==='replace'},'Replace them (safe to import the same file again)'),el('option',{value:'add',selected:mode==='add'},'Add on top'))));
+    dcard.append(el('div',{class:'row',style:'margin-top:12px'},el('button',{class:'pri',disabled:!tot,onclick:apply},'Add to my profit')));
+    out.append(dcard);
+  };
+  const apply=()=>{
+    const g=groups();const months=new Set();let cnt=0,sum=0;
+    const put=(date,pid,o)=>{
+      const day=S.days[date]||(S.days[date]={});const e=day[pid]||(day[pid]={});
+      ['adSpend','adSales','adOrders','adClicks'].forEach(k=>{e[k]=mode==='replace'?o[k]:r2(n0(e[k])+o[k]);});
+      months.add(monthOf(date));cnt++;sum+=o.adSpend;
+    };
+    [...g.values()].forEach(x=>{
+      const p=prod(x.pid);if(!p)return;
+      if(hasDate){
+        const by={};
+        x.rows.forEach(r=>{const b=by[r.date]||(by[r.date]={adSpend:0,adSales:0,adOrders:0,adClicks:0});b.adSpend+=r.spend;b.adSales+=r.sales;b.adOrders+=r.orders;b.adClicks+=r.clicks;});
+        Object.keys(by).forEach(d=>{by[d].adSpend=r2(by[d].adSpend);by[d].adSales=r2(by[d].adSales);put(d,p.id,by[d]);});
+      }else{
+        const ds2=span(from,to),n=ds2.length;
+        const a=splitMoney(x.spend,n),b=splitMoney(x.sales,n),c=splitInt(x.orders,n),k=splitInt(x.clicks,n);
+        ds2.forEach((d,i)=>put(d,p.id,{adSpend:a[i],adSales:b[i],adOrders:c[i],adClicks:k[i]}));
+      }
+    });
+    if(!cnt){toast('Nothing to add.');return;}
+    save({months:[...months]});
+    toast('Added '+money(sum)+' of ad spend');
+    rowsP=null;tab='overview';range=hasDate?'30':'7';try{history.replaceState(null,'','#overview')}catch(e){}render();
+  };
+  const file=el('input',{id:'adf',type:'file',accept:'.csv,text/csv',onchange:async e=>{
+    const f=e.target.files[0];if(!f)return;
+    const all=parseCSV(await f.text());
+    const hi=all.findIndex(r=>r.some(c=>/clicks/i.test(c))&&r.some(c=>/(total cost|spend|^cost)/i.test(c.trim())));
+    if(hi<0){toast('This does not look like an Amazon Ads report. Download a Sponsored Products report as CSV.');return;}
+    const hdr=all[hi].map(h=>h.trim().toLowerCase());
+    const find=(...tests)=>{for(const t of tests){const i=hdr.findIndex(h=>t instanceof RegExp?t.test(h):h===t);if(i>=0)return i;}return -1;};
+    const iD=find('date','start date','day'),iSp=find(/^total cost/,/^spend/,/^cost$/),iSa=find(/^sales/,/^(7|14|30) day total sales/,/^total sales/),
+      iO=find(/^purchases/,/total orders/,/^orders/),iC=find('clicks'),iA=find(/asin/);
+    const txt=hdr.map((h,i)=>/(ad name|campaign name|ad group name|customer search term|keywords|targeting|title|portfolio)/.test(h)?i:-1).filter(i=>i>=0);
+    const pd=x=>{x=(x||'').trim();if(!x)return null;const m=x.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m)return m[0];const d=new Date(x);return isNaN(d)?null:ds(d);};
+    const cv=x=>n0(num(String(x==null?'':x).replace(/[^0-9.\-]/g,'')));
+    rowsP=all.slice(hi+1).filter(r=>r.length>1&&!/^total/i.test((r[0]||'').trim())).map(r=>({
+      date:iD>=0?pd(r[iD]):null,spend:cv(r[iSp]),sales:iSa>=0?cv(r[iSa]):0,orders:iO>=0?cv(r[iO]):0,clicks:iC>=0?cv(r[iC]):0,
+      p:matchProd(txt.map(i=>r[i]||'').join(' | '),iA>=0?r[iA]:'')
+    })).filter(r=>r.spend>0||r.sales>0||r.clicks>0);
+    hasDate=iD>=0&&rowsP.length>0&&rowsP.every(r=>r.date);
+    fname=f.name;fb='';
+    if(!rowsP.length){toast('No rows with spend were found.');rowsP=null;}
+    draw();
+  }});
+  v.append(el('div',{class:'card'},el('h2',null,'Import an ads report'),
+    el('p',{class:'hint',style:'margin-top:0'},'Seller Central, Advertising, Campaign Manager, Reports. Download a Sponsored Products report as CSV. The Ad report is best: it has the ASIN, so every row goes to the right product. Campaign, ad group, targeting and search term reports also work if the name has a product word in it.'),
+    el('label',{class:'f',for:'adf'},'CSV file',file)));
+  v.append(out);
+  v.append(el('p',{class:'hint'},'Ad spend is the column "Total cost". Ad sales is "Sales". If every row has a date, each row goes to its own day.'));
+}
+
+function vBackup(v){
+  const area=el('textarea',{id:'bk','aria-label':'Backup data',spellcheck:false});
+  const csvArea=el('textarea',{id:'csv','aria-label':'Daily log as CSV',spellcheck:false});
+  const mk=()=>JSON.stringify(S);
+  const mkCsv=()=>{const L=['date,product,units,sales,ad_spend,ad_sales,ad_clicks,ad_orders,refunds,visits'];Object.keys(S.days).sort().forEach(d=>S.products.forEach(p=>{const e=S.days[d][p.id];if(e)L.push([d,'"'+p.name.replace(/"/g,'""')+'"',e.units??'',e.sales??'',e.adSpend??'',e.adSales??'',e.adClicks??'',e.adOrders??'',e.refunds??'',e.sessions??''].join(','));}));return L.join('\n');};
+  const dl=async(name,data,type)=>{
+    if(window.claude&&claude.use)try{const d=await claude.use('downloads');if(d){await d.save({filename:name,data:new Blob([data],{type})});S.settings.lastBackup=Date.now();save();toast('Saved '+name);return;}}catch(e){}
+    try{const u=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);S.settings.lastBackup=Date.now();save();toast('Saved '+name+' to Downloads');return;}catch(e){}
+    toast('Download is not available here. Copy the text instead.');
+  };
+  const cp=async t=>{try{await navigator.clipboard.writeText(t);toast('Copied');}catch(e){toast('Copy failed. Select the text and copy it.');}};
+  v.append(el('div',{class:'card'},el('h2',null,'Where your data is kept'),
+    el('p',{style:'margin:0 0 6px'},(window.claude&&claude.use)?'Your numbers are saved in this browser. If you are signed in, they are also saved to your account, so they follow you to your phone and computer.':'Your numbers are saved on this phone only. Download a backup file regularly so you can restore them if you change phones.'),
+    el('p',{class:'hint'},'Last backup file: '+(S.settings.lastBackup?new Date(S.settings.lastBackup).toLocaleDateString('en-CA'):'never')+'. Save a backup file once a week.')));
+  v.append(el('div',{class:'card'},el('h2',null,'Back up'),
+    el('div',{class:'row'},el('button',{class:'pri',onclick:()=>dl('zenvor-profit-backup-'+today()+'.json',mk(),'application/json')},'Download backup'),
+      el('button',{onclick:()=>{area.value=mk();cp(area.value);}},'Show and copy backup text'),
+      el('button',{onclick:()=>dl('zenvor-daily-log-'+today()+'.csv',mkCsv(),'text/csv')},'Download daily log (CSV)')),
+    area));
+  v.append(el('div',{class:'card'},el('h2',null,'Restore'),
+    el('p',{class:'hint',style:'margin-top:0'},'Paste backup text below, or choose a backup file. This replaces what is on screen.'),
+    el('input',{type:'file',id:'rf',accept:'.json,application/json','aria-label':'Backup file',onchange:async e=>{const f=e.target.files[0];if(f)area.value=await f.text();}}),
+    el('div',{class:'row',style:'margin-top:8px'},el('button',{onclick:()=>{
+      try{const o=JSON.parse(area.value);if(!o.products||!o.days)throw 0;o.settings=Object.assign(defaults().settings,o.settings||{});S=o;save();Object.keys(S.days).forEach(d=>dirtyMonths.add(monthOf(d)));save();toast('Restored');render();}catch(e){toast('That is not a valid backup.');}
+    }},'Restore from text'))));
+  v.append(el('div',{class:'card'},el('h2',null,'Start over'),el('button',{class:'danger',onclick:e=>{const b=e.target;if(b.dataset.arm){S=defaults();save();Object.keys(S.days).forEach(d=>dirtyMonths.add(monthOf(d)));toast('Reset');render();}else{b.dataset.arm='1';b.textContent='Tap again to erase everything';setTimeout(()=>{b.dataset.arm='';b.textContent='Erase all data';},3500);}}},'Erase all data')));
+}
+
+render();
+initCloud();
+if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{});}
+})();
+</script>
+</body>
+</html>
